@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Check README heading and relative links
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          from urllib.parse import unquote, urlsplit
+
+          root = Path.cwd()
+          text = Path("README.md").read_text(encoding="utf-8-sig")
+          if not re.search(r"^#\s+\S", text, re.MULTILINE):
+              raise SystemExit("README.md needs a top-level heading")
+          for url in re.findall(r"\]\(([^\s)]+)", text):
+              target = urlsplit(url.strip("<>"))
+              if target.scheme or target.netloc or not target.path:
+                  continue
+              path = (root / unquote(target.path).lstrip("/")).resolve()
+              if not path.is_relative_to(root) or not path.exists():
+                  raise SystemExit(f"Broken local link in README.md: {url!r}")
+          print("README heading and local links checked")
+          PY
